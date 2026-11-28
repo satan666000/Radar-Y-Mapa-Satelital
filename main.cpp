@@ -8,6 +8,8 @@
 #include <XPT2046_Touchscreen.h>
 #include <Sgp4.h>
 #include <time.h>
+#include <sys/time.h>
+#include <sgp4coord.h>
 #include <TinyGPS++.h>
 #include "config.h"
 #include "worldmap.h"
@@ -15,6 +17,11 @@
 Adafruit_ILI9341 screen(17,16,5);
 XPT2046_Touchscreen touch(21);
 Sgp4 orbit;
+// Use ASCII for the display font.
+uint8_t language=0;
+const char* tr(const char* es,const char* en,const char* pt,const char* fr){
+  switch(language){case 1:return en;case 2:return pt;case 3:return fr;default:return es;}
+}
 struct Satellite { unsigned id; const char *name; const char *radio; const char *tone; const char *down = ""; };
 constexpr Satellite sats[] = {
   {25544,"ISS","Sube 145.990 / Baja 437.800 MHz","FM / Tono 67 Hz"},
@@ -68,16 +75,49 @@ uint32_t passStarted=0;
 bool passNotice=false;
 constexpr uint32_t PASS_NOTICE_MS=60000;
 uint32_t nextFetch=0;
-time_t lastPlot=0;
+uint32_t lastPlot=0;
+constexpr uint32_t RADAR_UPDATE_MS=125;
 int markerX=-1,markerY=-1;
+const char* satLabel(const char* raw){
+  if(strcmp(raw,"Sube 145.990 / Baja 437.800 MHz")==0)return tr("Sube 145.990 / Baja 437.800 MHz","Up 145.990 / Down 437.800 MHz","Subida 145.990 / Descida 437.800 MHz","Montee 145.990 / Descente 437.800 MHz");
+  if(strcmp(raw,"FM / Tono 67 Hz")==0)return tr("FM / Tono 67 Hz","FM / Tone 67 Hz","FM / Tom 67 Hz","FM / Tonalite 67 Hz");
+  if(strcmp(raw,"Sube 145.850 / Baja 436.795 MHz")==0)return tr("Sube 145.850 / Baja 436.795 MHz","Up 145.850 / Down 436.795 MHz","Subida 145.850 / Descida 436.795 MHz","Montee 145.850 / Descente 436.795 MHz");
+  if(strcmp(raw,"FM 67 Hz / Inicio 74.4 Hz")==0)return tr("FM 67 Hz / Inicio 74.4 Hz","FM 67 Hz / Start 74.4 Hz","FM 67 Hz / Inicio 74.4 Hz","FM 67 Hz / Demarrage 74.4 Hz");
+  if(strcmp(raw,"Sin frecuencias verificadas")==0)return tr("Sin frecuencias verificadas","No verified frequencies","Sem frequencias verificadas","Pas de frequences verifiees");
+  if(strcmp(raw,"Satelite de radioaficionados")==0)return tr("Satelite de radioaficionados","Amateur radio satellite","Satelite radioamador","Satellite radioamateur");
+  if(strcmp(raw,"Sube 145.850 MHz")==0)return tr("Sube 145.850 MHz","Up 145.850 MHz","Subida 145.850 MHz","Montee 145.850 MHz");
+  if(strcmp(raw,"Baja 435.400 MHz")==0)return tr("Baja 435.400 MHz","Down 435.400 MHz","Descida 435.400 MHz","Descente 435.400 MHz");
+  if(strcmp(raw,"Sube 437.500 MHz")==0)return tr("Sube 437.500 MHz","Up 437.500 MHz","Subida 437.500 MHz","Montee 437.500 MHz");
+  if(strcmp(raw,"FM / Tono 141.3 Hz / Horario")==0)return tr("FM / Tono 141.3 Hz / Horario","FM / Tone 141.3 Hz / Schedule","FM / Tom 141.3 Hz / Horario","FM / Tonalite 141.3 Hz / Horaire");
+  if(strcmp(raw,"Baja 145.900 MHz")==0)return tr("Baja 145.900 MHz","Down 145.900 MHz","Descida 145.900 MHz","Descente 145.900 MHz");
+  if(strcmp(raw,"Sube 435.100-435.120 MHz LSB")==0)return tr("Sube 435.100-435.120 MHz LSB","Up 435.100-435.120 MHz LSB","Subida 435.100-435.120 MHz LSB","Montee 435.100-435.120 MHz LSB");
+  if(strcmp(raw,"Lineal inversor")==0)return tr("Lineal inversor","Inverting linear","Linear inversor","Lineaire inverseur");
+  if(strcmp(raw,"Baja 145.855-145.875 MHz USB")==0)return tr("Baja 145.855-145.875 MHz USB","Down 145.855-145.875 MHz USB","Descida 145.855-145.875 MHz USB","Descente 145.855-145.875 MHz USB");
+  if(strcmp(raw,"Sube 145.900-146.000 MHz LSB")==0)return tr("Sube 145.900-146.000 MHz LSB","Up 145.900-146.000 MHz LSB","Subida 145.900-146.000 MHz LSB","Montee 145.900-146.000 MHz LSB");
+  if(strcmp(raw,"Lineal inversor / Horario")==0)return tr("Lineal inversor / Horario","Inverting linear / Schedule","Linear inversor / Horario","Lineaire inverseur / Horaire");
+  if(strcmp(raw,"Baja 435.800-435.900 MHz USB")==0)return tr("Baja 435.800-435.900 MHz USB","Down 435.800-435.900 MHz USB","Descida 435.800-435.900 MHz USB","Descente 435.800-435.900 MHz USB");
+  if(strcmp(raw,"Sube 435.130-435.150 MHz LSB")==0)return tr("Sube 435.130-435.150 MHz LSB","Up 435.130-435.150 MHz LSB","Subida 435.130-435.150 MHz LSB","Montee 435.130-435.150 MHz LSB");
+  if(strcmp(raw,"Lineal inversor / En eclipse")==0)return tr("Lineal inversor / En eclipse","Inverting linear / In eclipse","Linear inversor / Em eclipse","Lineaire inverseur / En eclipse");
+  if(strcmp(raw,"Baja 145.950-145.970 MHz USB")==0)return tr("Baja 145.950-145.970 MHz USB","Down 145.950-145.970 MHz USB","Descida 145.950-145.970 MHz USB","Descente 145.950-145.970 MHz USB");
+  if(strcmp(raw,"Sube 145.935-145.965 MHz LSB")==0)return tr("Sube 145.935-145.965 MHz LSB","Up 145.935-145.965 MHz LSB","Subida 145.935-145.965 MHz LSB","Montee 145.935-145.965 MHz LSB");
+  if(strcmp(raw,"Baja 435.610-435.640 MHz USB")==0)return tr("Baja 435.610-435.640 MHz USB","Down 435.610-435.640 MHz USB","Descida 435.610-435.640 MHz USB","Descente 435.610-435.640 MHz USB");
+  if(strcmp(raw,"Plan de banda: AMSAT-DL")==0)return tr("Plan de banda: AMSAT-DL","Band plan: AMSAT-DL","Plano de banda: AMSAT-DL","Plan de bande : AMSAT-DL");
+  if(strcmp(raw,"Transpondedor geoestacionario")==0)return tr("Transpondedor geoestacionario","Geostationary transponder","Transponder geoestacionario","Transpondeur geostationnaire");
+  if(strcmp(raw,"Sin repetidor en este catalogo")==0)return tr("Sin repetidor en este catalogo","No repeater in this catalog","Sem repetidor no catalogo","Pas de relais au catalogue");
+  if(strcmp(raw,"Estacion espacial")==0)return tr("Estacion espacial","Space station","Estacao espacial","Station spatiale");
+  if(strcmp(raw,"Telescopio espacial")==0)return tr("Telescopio espacial","Space telescope","Telescopio espacial","Telescope spatial");
+  if(strcmp(raw,"Orbita sujeta a disponibilidad")==0)return tr("Orbita sujeta a disponibilidad","Orbit subject to availability","Orbita sujeita a disponibilidade","Orbite selon disponibilite");
+  if(strcmp(raw,"Sin frecuencias en el catalogo")==0)return tr("Sin frecuencias en el catalogo","No frequencies in catalog","Sem frequencias no catalogo","Pas de frequences au catalogue");
+  if(strcmp(raw,"Sat. personalizado")==0)return tr("Sat. personalizado","Custom satellite","Sat. personalizado","Satellite personnalise");
+  return raw;
+}
 const Satellite &sat(){return sats[selected];}
 void text(int x,int y,const char *s,uint16_t color=ILI9341_WHITE){
   screen.setCursor(x,y); screen.setTextColor(color); screen.print(s);
 }
 String statusText;
-void status(const char *s){
+void status(const char *s,bool alert=false){
   if(statusText==s)return;
-  const bool alert=strncmp(s,"PASE LOCAL:",11)==0;
   statusText=s; screen.fillRect(0,306,240,14,alert?0x07E0:BG);
   text(10,309,s,alert?ILI9341_BLACK:INK);
 }
@@ -121,7 +161,7 @@ void radar(int px=-1,int py=-1,bool visible=false){
   radarBuffer.setCursor(x-2,1); radarBuffer.print("N");
   radarBuffer.setCursor(x-2,RH-8); radarBuffer.print("S");
   radarBuffer.setCursor(x+R+4,y-3); radarBuffer.print("E");
-  radarBuffer.setCursor(x-R-10,y-3); radarBuffer.print("O");
+  radarBuffer.setCursor(x-R-10,y-3); radarBuffer.print(tr("O","W","O","O"));
   if(px>=0){
     if(visible){
       radarBuffer.drawLine(x,y,px,py,RADAR_MARKER);
@@ -139,28 +179,30 @@ void menuButton(int x,int y,int w,int h,const char *label,bool active=false){
   screen.drawRoundRect(x,y,w,h,6,active?ACC:EDGE);
   text(x+(w-int(strlen(label))*6)/2,y+(h-8)/2,label,active?BG:ILI9341_WHITE);
 }
-constexpr const char *menuLabels[]={"ORBITA","CLIMA","RADIO","WI-FI"};
+bool infoPage=false;
 bool panelDirty=true;
 void panel(){
   panelDirty=true; statusText=""; screen.fillRect(0,306,240,14,BG);
   screen.fillRect(0,0,240,306,BG);
-  for(int i=0;i<4;++i)menuButton(3+i*60,3,54,25,menuLabels[i],i==0);
-  const int scale=strlen(sat().name)<=13?2:1;
-  screen.setTextSize(scale); text((240-strlen(sat().name)*6*scale)/2,scale==2?34:39,sat().name);
+  const char* labels[]={tr("ORBITA","ORBIT","ORBITA","ORBITE"),tr("CLIMA","WEATHER","TEMPO","METEO"),"RADIO","WI-FI",tr("INFO","ABOUT","INFO","INFOS")};
+  for(int i=0;i<5;++i)menuButton(2+i*48,3,44,25,labels[i],i==0);
+  const char* displayName=satLabel(sat().name);
+  const int scale=strlen(displayName)<=13?2:1;
+  screen.setTextSize(scale); text((240-strlen(displayName)*6*scale)/2,scale==2?34:39,displayName);
   screen.setTextSize(1); menuButton(3,30,33,23,"<"); menuButton(204,30,33,23,">");
   screen.fillRoundRect(8,54,224,118,8,CARD);
   drawMapRows(X,Y,W,H); observer();
   screen.fillRoundRect(8,176,224,96,8,CARD); radar();
-  text(140,257,"RADAR / HORIZONTE",ACC);
-  text(130,197,"Esperando orbita",INK);
+  text(140,257,tr("RADAR HORIZONTE","HORIZON RADAR","RADAR","RADAR HORIZON"),ACC);
+  text(130,197,tr("Esperando orbita","Waiting for orbit","Aguarda orbita","Orbite attendue"),INK);
   screen.fillRoundRect(8,276,224,28,6,CARD);
   if(sat().down[0]){
-    text(13,278,sat().radio,ACC);
-    text(13,287,sat().down,ILI9341_WHITE);
-    text(13,296,sat().tone,INK);
+    text(13,278,satLabel(sat().radio),ACC);
+    text(13,287,satLabel(sat().down),ILI9341_WHITE);
+    text(13,296,satLabel(sat().tone),INK);
   }else{
-    text(13,280,sat().radio,ACC);
-    text(13,292,sat().tone,INK);
+    text(13,280,satLabel(sat().radio),ACC);
+    text(13,292,satLabel(sat().tone),INK);
   }
   markerX=markerY=-1;
   lastPlot=0;
@@ -177,7 +219,7 @@ void restoreMapRegion(int cx, int cy) {
 
 void plot(){
   double lat=orbit.satLat,lon=orbit.satLon,alt=orbit.satAlt;
-  if(!isfinite(lat)||!isfinite(lon)||!isfinite(alt)||fabs(lat)>90||fabs(lon)>360||alt<0){status("Posicion orbital no valida");return;}
+  if(!isfinite(lat)||!isfinite(lon)||!isfinite(alt)||fabs(lat)>90||fabs(lon)>360||alt<0){status(tr("Posicion orbital no valida","Invalid orbit position","Posicao orbital invalida","Position orbitale invalide"));return;}
   lon=fmod(lon+540,360)-180;
   int x=constrain(mx(lon),X+9,X+W-10),y=constrain(my(lat),Y+5,Y+H-6);
   if(gpsDirty){drawMapRows(X,Y,W,H);observer();markerX=markerY=-1;gpsDirty=false;}
@@ -188,10 +230,18 @@ void plot(){
   char line[64];
   const bool local=gpsFix||OBSERVER_SET;
   const double az=orbit.satAz,el=orbit.satEl;
+  const bool bearing=local&&isfinite(az)&&isfinite(el);
+  const double r=bearing?R*constrain((90-el)/90,0.0,1.0):0;
+  const int px=bearing?CX-RADAR_X+lround(r*sin(az*DEG)):-1;
+  const int py=bearing?CY-RY-lround(r*cos(az*DEG)):-1;
+  static int lastX=-2,lastY=-2;
+  static bool lastVisible=false;
+  if(panelDirty||px!=lastX||py!=lastY||(el>=0)!=lastVisible){
+    radar(px,py,el>=0);lastX=px;lastY=py;lastVisible=el>=0;
+  }
   static String previous;
   snprintf(line,sizeof line,"%u/%d/%.2f/%.2f/%.0f/%.0f/%.0f/%.0f",selected,local,lat,lon,alt,local?az:0,local?el:0,local?orbit.satDist:0);
   if(previous==line && !panelDirty)return;
-  const bool redraw=panelDirty;
   previous=line; panelDirty=false;
   GFXcanvas16 &info=radarCanvas();
   if(info.getBuffer()){
@@ -204,22 +254,14 @@ void plot(){
     if(local&&isfinite(az)&&isfinite(el)){
       snprintf(line,sizeof line,"Az %.0f / El %+.0f",az,el);row(37,line);
       snprintf(line,sizeof line,"Dist %.0f km",orbit.satDist);row(49,line);
-      row(61,el<0?"Bajo horizonte":"Sobre horizonte");
-    }else row(44,local?"Sin azimut":"Radar: falta GPS");
+      row(61,el<0?tr("Bajo horizonte","Below horizon","Sob horizonte","Sous horizon"):tr("Sobre horizonte","Above horizon","Acima horizonte","Sur horizon"));
+    }else row(44,local?tr("Sin azimut","No azimuth","Sem azimute","Sans azimut"):tr("Radar: falta GPS","Radar: no GPS","Radar: sem GPS","Radar : sans GPS"));
     screen.startWrite();
     screen.setAddrWindow(128,184,101,68);
     for(int y=0;y<68;++y)screen.writePixels(info.getBuffer()+y*RW+10,101);
     screen.endWrite();
   }
-  const bool bearing=local&&isfinite(az)&&isfinite(el);
-  const double r=bearing?R*constrain((90-el)/90,0.0,1.0):0;
-  const int px=bearing?CX-RADAR_X+lround(r*sin(az*DEG)):-1;
-  const int py=bearing?CY-RY-lround(r*cos(az*DEG)):-1;
-  static int lastX=-2,lastY=-2;
-  static bool lastVisible=false;
-  if(redraw||px!=lastX||py!=lastY||(el>=0)!=lastVisible){
-    radar(px,py,el>=0);lastX=px;lastY=py;lastVisible=el>=0;
-  }
+
 }
 bool tleLine(const String &s,char n,unsigned id){
   if(s.length()!=69||s[0]!=n||s[1]!=' '||!isDigit(s[68]))return false;
@@ -275,23 +317,42 @@ void orbitWorker(void*){
   }
 }
 #include "network.h"
+constexpr const char* languageNames[]={"ESPANOL","ENGLISH","PORTUGUES","FRANCAIS"};
+void infoFrame(){
+  screen.fillScreen(BG);screen.setTextSize(1);
+  menuButton(8,6,72,34,tr("< VOLVER","< BACK","< VOLTAR","< RETOUR"));
+  screen.setTextSize(2);text(99,16,tr("INFO","ABOUT","INFO","INFOS"),ACC);screen.setTextSize(1);
+  screen.fillRoundRect(8,48,224,166,8,CARD);
+  screen.setTextSize(2);text(17,58,"SatFinder",ACC);screen.setTextSize(1);
+  text(17,81,tr("Version 1.1.1","Version 1.1.1","Versao 1.1.1","Version 1.1.1"),INK);
+  text(17,96,tr("Creador","Creator","Criador","Createur"),INK);
+  screen.setTextSize(2);text(17,109,"KALIMAN/KO6EAI");screen.setTextSize(1);
+  text(17,134,"Marauder v6.1 / ESP32",ACC);
+  text(17,151,tr("Mapa orbital y radar en vivo","Orbit map and live radar","Mapa orbital e radar ao vivo","Carte orbitale et radar en direct"),INK);
+  text(17,165,tr("Avisos de pase: 10 grados","Pass alerts: 10 degrees","Avisos de passagem: 10 graus","Alertes de passage : 10 degres"),INK);
+  text(17,179,tr("HF: POTA, DX y propagacion","HF: POTA, DX and propagation","HF: POTA, DX e propagacao","HF : POTA, DX et propagation"),INK);
+  text(17,193,tr("GPS, clima local y Wi-Fi","GPS, local weather and Wi-Fi","GPS, tempo local e Wi-Fi","GPS, meteo locale et Wi-Fi"),INK);
+  text(12,222,tr("IDIOMA","LANGUAGE","IDIOMA","LANGUE"),ACC);
+  for(int i=0;i<4;++i)menuButton(8+(i%2)*116,236+(i/2)*38,108,34,languageNames[i],i==language);
+}
+
 bool catalog=false;
 unsigned catalogPage=0;
 void calibrationFrame(){
-  screen.fillScreen(BG);text(39,125,"CALIBRACION TACTIL",ACC);
-  text(25,150,"Toca el centro y suelta");
-  screen.setCursor(77,174);screen.printf("Punto %d de 4",calStep+1);
+  screen.fillScreen(BG);text(39,125,tr("CALIBRACION TACTIL","TOUCH CALIBRATION","CALIBRACAO DE TOQUE","CALIBRAGE TACTILE"),ACC);
+  text(25,150,tr("Toca el centro y suelta","Tap center and release","Toque o centro e solte","Touchez le centre et relachez"));
+  screen.setCursor(77,174);screen.printf(tr("Punto %d de 4","Point %d of 4","Ponto %d de 4","Point %d sur 4"),calStep+1);
   int x=(calStep&1)?CAL_R:CAL_L,y=(calStep&2)?CAL_B:CAL_T;
   screen.drawCircle(x,y,10,ACC);screen.drawFastHLine(x-7,y,15,ACC);screen.drawFastVLine(x,y-7,15,ACC);
 }
 void catalogFrame(){
-  screen.fillScreen(BG);menuButton(8,5,224,32,"< VOLVER  /  CATALOGO ORBITAL");
+  screen.fillScreen(BG);menuButton(8,5,224,32,tr("< VOLVER  /  CATALOGO ORBITAL","< BACK / ORBITAL CATALOG","< VOLTAR / CATALOGO ORBITAL","< RETOUR / CATALOGUE ORBITAL"));
   for(unsigned i=0;i<7 && catalogPage*7+i<count;++i){
     unsigned j=catalogPage*7+i;int y=44+i*32;
     menuButton(8,y,224,29,"",j==selected);satelliteIcon(23,y+14);
-    text(39,y+10,sats[j].name,j==selected?BG:ILI9341_WHITE);
+    text(39,y+10,satLabel(sats[j].name),j==selected?BG:ILI9341_WHITE);
   }
-  netButton(8,275,104,35,"< Anterior");netButton(128,275,104,35,"Siguiente >");
+  netButton(8,275,104,35,tr("< Anterior","< Previous","< Anterior","< Precedent"));netButton(128,275,104,35,tr("Siguiente >","Next >","Proximo >","Suivant >"));
 }
 void setup(){
   Serial.begin(115200);
@@ -307,11 +368,13 @@ void setup(){
   TJpgDec.setJpgScale(4);TJpgDec.setSwapBytes(false);TJpgDec.setCallback(jpegBlock);
   TJpgDec.drawJpg(0,0,worldmap,sizeof worldmap);
   orbit.site(OBS_LAT,OBS_LON,0);
-  panel(); digitalWrite(32,HIGH);
   networkSetup();
+  language=wifiPrefs.getUChar("ui-lang",wifiPrefs.getBool("menu-en",false)?1:0);
+  if(language>=4)language=0;
+  panel(); digitalWrite(32,HIGH);
   requests=xQueueCreate(1,sizeof(Request));results=xQueueCreate(1,sizeof(Result));
   if(!requests||!results||xTaskCreate(orbitWorker,"orbit",8192,nullptr,1,nullptr)!=pdPASS)requests=nullptr;
-  if(!calibrated)calibrationFrame();else status("Conectando al Wi-Fi...");
+  if(!calibrated)calibrationFrame();else status(tr("Conectando al Wi-Fi...","Connecting to Wi-Fi...","Conectando ao Wi-Fi...","Connexion Wi-Fi..."));
 }
 void readGps(){
   while(gpsPort.available())gps.encode(gpsPort.read());
@@ -352,7 +415,14 @@ void loop(){
   }
   if(tap){
     int x=touchX(lastPoint),y=touchY(lastPoint);
-    if(wxPage){
+    if(infoPage){
+      if(hit(x,y,8,6,72,34)){infoPage=false;panel();oldGps=-1;lastPlot=0;}
+      else for(uint8_t i=0;i<4;++i){
+        if(hit(x,y,8+(i%2)*116,236+(i/2)*38,108,34)&&i!=language){
+          language=i;wifiPrefs.putUChar("ui-lang",language);infoFrame();break;
+        }
+      }
+    }else if(wxPage){
       if(hit(x,y,151,6,81,40)){wxUnits();}
       else if(hit(x,y,8,6,67,40)){wxPage=false;panel();oldGps=-1;lastPlot=0;}
       else if(hit(x,y,170,50,62,29)){wx12=!wx12;wifiPrefs.putBool("clock12",wx12);wxClock(true);}
@@ -375,10 +445,11 @@ void loop(){
       selected=(selected+(x<40?count-1:1))%count;++generation;passLatched=passNotice=false;haveOrbit=false;loading=false;nextFetch=millis();
       panel();oldGps=-1;lastPlot=0;
     }else{
-      for(int i=0;i<4;++i){
-        if(!hit(x,y,3+i*60,3,54,25))continue;
+      for(int i=0;i<5;++i){
+        if(!hit(x,y,2+i*48,3,44,25))continue;
         if(i==0){catalog=true;catalogPage=selected/7;catalogFrame();}
         else if(i==1){wxPage=true;wxDue=millis();wxFrame();}
+        else if(i==4){infoPage=true;infoFrame();}
         else{hfPage=true;hfTab=i==3?3:0;hfFrame();hfNext=millis();if(hfTab==3)startNetwork();}
         break;
       }
@@ -395,10 +466,14 @@ void loop(){
       (int32_t)(millis()-nextFetch)>=0){
     Request r{selected,generation};loading=xQueueOverwrite(requests,&r)==pdTRUE;
   }
-  const bool newPosition=haveOrbit && now>=1700000000 && now!=lastPlot;
+  const uint32_t tick=millis();
+  const uint32_t interval=(catalog||wxPage||hfPage||infoPage)?1000:RADAR_UPDATE_MS;
+  const bool newPosition=haveOrbit && now>=1700000000 && (!lastPlot || tick-lastPlot>=interval);
   if(newPosition){
-    lastPlot=now;
-    orbit.findsat((unsigned long)now);
+    lastPlot=tick;
+    timeval current{};
+    gettimeofday(&current,nullptr);
+    orbit.findsat(getJulianFromUnix(current.tv_sec + current.tv_usec * 1e-6));
     if((gpsFix||OBSERVER_SET)&&isfinite(orbit.satEl)){
       if(orbit.satEl<=PASS_RESET)passLatched=false;
       else if(orbit.satEl>=PASS_ENTER&&!passLatched){
@@ -408,7 +483,7 @@ void loop(){
     }
   }
   if(passNotice&&millis()-passStarted>=PASS_NOTICE_MS)passNotice=false;
-  if(catalog||wxPage){delay(25);return;}
+  if(catalog||wxPage||infoPage){delay(25);return;}
   if(hfPage){
     if(hfTab!=3&&!down&&(int32_t)(millis()-hfNext)>=0){hfNext=millis()+(wifiOnline?300000UL:5000UL);hfRefresh();}
     delay(25);return;
@@ -417,17 +492,17 @@ void loop(){
   if(oldGps!=state){
     oldGps=state;
     screen.fillRect(12,55,216,9,CARD);
-    text(20,55,state==3?"GPS: ubicacion actual":state==2?"GPS sin posicion / usando config":state==1?"GPS: buscando posicion":"GPS: sin datos",ILI9341_CYAN);
+    text(20,55,state==3?tr("GPS: ubicacion actual","GPS: current location","GPS: posicao atual","GPS : position actuelle"):state==2?tr("GPS sin posicion / usando config","No GPS fix / using config","Sem GPS / usando config","Sans GPS / position configuree"):state==1?tr("GPS: buscando posicion","GPS: finding location","GPS: buscando posicao","GPS : recherche de position"):tr("GPS: sin datos","GPS: no data","GPS: sem dados","GPS : sans donnees"),ILI9341_CYAN);
   }
   if(gpsDirty&&!haveOrbit){drawMapRows(X,Y,W,H);observer();gpsDirty=false;}
   {
     if(passNotice){
-      char notice[40];snprintf(notice,sizeof notice,"PASE LOCAL: %s",sat().name);
-      status(notice);
-    }else if(WiFi.status()!=WL_CONNECTED)status(haveOrbit?"Sin Wi-Fi / Prediccion local":"Sin Wi-Fi | toca WIFI");
-    else if(now<1700000000){status("Sincronizando reloj por Internet...");}
+      char notice[40];snprintf(notice,sizeof notice,"%s: %.22s",tr("PASE LOCAL","LOCAL PASS","PASSAGEM","PASSAGE LOCAL"),satLabel(sat().name));
+      status(notice,true);
+    }else if(WiFi.status()!=WL_CONNECTED)status(haveOrbit?tr("Sin Wi-Fi / Prediccion local","No Wi-Fi / local prediction","Sem Wi-Fi / previsao local","Sans Wi-Fi / calcul local"):tr("Sin Wi-Fi | toca WIFI","No Wi-Fi / tap WIFI","Sem Wi-Fi / toque WIFI","Sans Wi-Fi / touche WIFI"));
+    else if(now<1700000000){status(tr("Sincronizando reloj por Internet...","Syncing clock online...","Sincronizando relogio...","Synchronisation de l'heure..."));}
     else {
-      status(loading&&!haveOrbit?"Descargando orbita...":haveOrbit?((gpsFix||OBSERVER_SET)?"CelesTrak / Posicion calculada":"Radar: esperando ubicacion GPS"):requests?"Sin orbita reciente / Reintento":"Error de memoria orbital");
+      status(loading&&!haveOrbit?tr("Descargando orbita...","Downloading orbit...","Baixando orbita...","Chargement de lx27orbite..."):haveOrbit?((gpsFix||OBSERVER_SET)?tr("CelesTrak / Posicion calculada","CelesTrak / Position calculated","CelesTrak / Posicao calculada","CelesTrak / Position calculee"):tr("Radar: esperando ubicacion GPS","Radar: waiting for GPS fix","Radar: aguardando GPS","Radar : en attente du GPS")):requests?tr("Sin orbita reciente / Reintento","No recent orbit / retrying","Sem orbita recente / repetindo","Orbite indisponible / nouvel essai"):tr("Error de memoria orbital","Orbit memory error","Erro de memoria orbital","Erreur memoire orbitale"));
     }
     if(newPosition)plot();
   }
