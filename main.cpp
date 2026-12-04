@@ -14,6 +14,9 @@
 #include "config.h"
 #include "worldmap.h"
 
+#ifndef SATFINDER_VERSION
+#define SATFINDER_VERSION "1.1.1"
+#endif
 Adafruit_ILI9341 screen(17,16,5);
 XPT2046_Touchscreen touch(21);
 Sgp4 orbit;
@@ -324,7 +327,9 @@ void infoFrame(){
   screen.setTextSize(2);text(99,16,tr("INFO","ABOUT","INFO","INFOS"),ACC);screen.setTextSize(1);
   screen.fillRoundRect(8,48,224,166,8,CARD);
   screen.setTextSize(2);text(17,58,"SatFinder",ACC);screen.setTextSize(1);
-  text(17,81,tr("Version 1.1.1","Version 1.1.1","Versao 1.1.1","Version 1.1.1"),INK);
+  char ver[40];snprintf(ver,sizeof ver,"%s %s",tr("Version","Version","Versao","Version"),SATFINDER_VERSION);
+  text(17,81,ver,INK);
+  if(updateAvailable){snprintf(ver,sizeof ver,"%s %s",tr("Nueva:","New:","Nova:","Nouvelle :"),latestVersion);text(120,81,ver,0x07E0);}
   text(17,96,tr("Creador","Creator","Criador","Createur"),INK);
   screen.setTextSize(2);text(17,109,"KALIMAN/KO6EAI");screen.setTextSize(1);
   text(17,134,"Marauder v6.1 / ESP32",ACC);
@@ -406,8 +411,38 @@ void readGps(){
 }
 #include "hf.h"
 #include "weather.h"
+// Autodeteccion de nuevas versiones: consulta el ultimo release de GitHub cada 6 h.
+char latestVersion[16]="";
+bool updateAvailable=false;
+uint32_t updateNext=0;
+void parseVersion(const char *s,int v[3]){
+  if(*s=='v'||*s=='V')++s;
+  v[0]=v[1]=v[2]=0;
+  sscanf(s,"%d.%d.%d",&v[0],&v[1],&v[2]);
+}
+void updateCheck(){
+  if(!wifiOnline||(int32_t)(millis()-updateNext)<0)return;
+  updateNext=millis()+21600000UL;
+  HttpsSlot slot; if(!slot.acquired){updateNext=millis()+60000UL;return;}
+  WiFiClientSecure tls; tls.setInsecure(); tls.setHandshakeTimeout(4);
+  HTTPClient http; http.setConnectTimeout(3000);http.setTimeout(4500);
+  http.setUserAgent("SatFinder");
+  if(!http.begin(tls,"https://api.github.com/repos/satan666000/Radar-Y-Mapa-Satelital/releases/latest")){updateNext=millis()+600000UL;return;}
+  const int code=http.GET();
+  if(code==200){
+    WiFiClient &stream=http.getStream();
+    if(stream.find("\"tag_name\":\"")){
+      String tag=stream.readStringUntil('"');
+      int a[3],b[3];parseVersion(tag.c_str(),a);parseVersion(SATFINDER_VERSION,b);
+      tag.toCharArray(latestVersion,sizeof latestVersion);
+      updateAvailable=memcmp(a,b,sizeof a)!=0&&(a[0]>b[0]||(a[0]==b[0]&&(a[1]>b[1]||(a[1]==b[1]&&a[2]>b[2]))));
+      if(updateAvailable)Serial.printf("Nueva version disponible: %s (actual %s)\n",latestVersion,SATFINDER_VERSION);
+    }
+  }else if(code!=404)updateNext=millis()+600000UL;
+  http.end();
+}
 void loop(){
-  readGps();networkTick();
+  readGps();networkTick();updateCheck();
   if(wifiChanged){
     if(wifiOnline){
       solarNext=hfNext=wxDue=millis();
@@ -514,6 +549,9 @@ void loop(){
     if(passNotice){
       char notice[40];snprintf(notice,sizeof notice,"%s: %.22s",tr("PASE LOCAL","LOCAL PASS","PASSAGEM","PASSAGE LOCAL"),satLabel(sat().name));
       status(notice,true);
+    }else if(updateAvailable&&WiFi.status()==WL_CONNECTED){
+      char upd[40];snprintf(upd,sizeof upd,"%s %s",tr("Nueva version:","New version:","Nova versao:","Nouvelle version :"),latestVersion);
+      status(upd);
     }else if(WiFi.status()!=WL_CONNECTED)status(haveOrbit?tr("Sin Wi-Fi / Prediccion local","No Wi-Fi / local prediction","Sem Wi-Fi / previsao local","Sans Wi-Fi / calcul local"):tr("Sin Wi-Fi | toca WIFI","No Wi-Fi / tap WIFI","Sem Wi-Fi / toque WIFI","Sans Wi-Fi / touche WIFI"));
     else if(now<1700000000){status(tr("Sincronizando reloj por Internet...","Syncing clock online...","Sincronizando relogio...","Synchronisation de l'heure..."));}
     else {
