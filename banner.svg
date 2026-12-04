@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#050b1e"/>
+      <stop offset="1" stop-color="#0b2a4a"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="300" fill="url(#bg)"/>
+  <g fill="none" stroke="#5fd0ff" stroke-opacity="0.35">
+    <circle cx="960" cy="150" r="120"/>
+    <circle cx="960" cy="150" r="80"/>
+    <circle cx="960" cy="150" r="40"/>
+    <line x1="840" y1="150" x2="1080" y2="150"/>
+    <line x1="960" y1="30" x2="960" y2="270"/>
+  </g>
+  <circle cx="1010" cy="105" r="6" fill="#39ff14"/>
+  <text x="70" y="140" font-family="Segoe UI, Arial, sans-serif" font-size="72" font-weight="700" fill="#ffffff">SatFinder</text>
+  <text x="72" y="190" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#5fd0ff">Radar y Mapa Satelital · ESP32</text>
+  <text x="72" y="235" font-family="Segoe UI, Arial, sans-serif" font-size="20" fill="#9fb3c8">SGP4 · GPS/GNSS · HF/POTA · KALIMAN/KO6EAI</text>
+</svg>
