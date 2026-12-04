@@ -354,6 +354,20 @@ void catalogFrame(){
   }
   netButton(8,275,104,35,tr("< Anterior","< Previous","< Anterior","< Precedent"));netButton(128,275,104,35,tr("Siguiente >","Next >","Proximo >","Suivant >"));
 }
+// Banner de arranque: se dibuja con la retroiluminacion apagada y se muestra al encenderla.
+void splashBanner(){
+  screen.fillScreen(BG);
+  screen.fillRect(0,0,240,6,ACC);
+  screen.fillRoundRect(8,90,224,100,10,CARD);
+  screen.drawRoundRect(8,90,224,100,10,ACC);
+  satelliteIcon(120,112);
+  screen.setTextSize(3);text(36,132,"SatFinder",ILI9341_WHITE);
+  screen.setTextSize(1);
+  text(34,166,tr("Radar y Mapa Satelital","Satellite Radar & Map","Radar e Mapa de Satelites","Radar et carte satellite"),ACC);
+  text(60,230,"KALIMAN/KO6EAI",INK);
+  text(54,244,"ESP32 / Marauder v6.1",EDGE);
+  screen.fillRect(0,314,240,6,ACC);
+}
 void setup(){
   Serial.begin(115200);
   httpsMutex=xSemaphoreCreateMutex();
@@ -371,7 +385,8 @@ void setup(){
   networkSetup();
   language=wifiPrefs.getUChar("ui-lang",wifiPrefs.getBool("menu-en",false)?1:0);
   if(language>=4)language=0;
-  panel(); digitalWrite(32,HIGH);
+  splashBanner(); digitalWrite(32,HIGH); delay(1500);
+  panel();
   requests=xQueueCreate(1,sizeof(Request));results=xQueueCreate(1,sizeof(Result));
   if(!requests||!results||xTaskCreate(orbitWorker,"orbit",8192,nullptr,1,nullptr)!=pdPASS)requests=nullptr;
   if(!calibrated)calibrationFrame();else status(tr("Conectando al Wi-Fi...","Connecting to Wi-Fi...","Conectando ao Wi-Fi...","Connexion Wi-Fi..."));
@@ -502,7 +517,7 @@ void loop(){
     }else if(WiFi.status()!=WL_CONNECTED)status(haveOrbit?tr("Sin Wi-Fi / Prediccion local","No Wi-Fi / local prediction","Sem Wi-Fi / previsao local","Sans Wi-Fi / calcul local"):tr("Sin Wi-Fi | toca WIFI","No Wi-Fi / tap WIFI","Sem Wi-Fi / toque WIFI","Sans Wi-Fi / touche WIFI"));
     else if(now<1700000000){status(tr("Sincronizando reloj por Internet...","Syncing clock online...","Sincronizando relogio...","Synchronisation de l'heure..."));}
     else {
-      status(loading&&!haveOrbit?tr("Descargando orbita...","Downloading orbit...","Baixando orbita...","Chargement de lx27orbite..."):haveOrbit?((gpsFix||OBSERVER_SET)?tr("CelesTrak / Posicion calculada","CelesTrak / Position calculated","CelesTrak / Posicao calculada","CelesTrak / Position calculee"):tr("Radar: esperando ubicacion GPS","Radar: waiting for GPS fix","Radar: aguardando GPS","Radar : en attente du GPS")):requests?tr("Sin orbita reciente / Reintento","No recent orbit / retrying","Sem orbita recente / repetindo","Orbite indisponible / nouvel essai"):tr("Error de memoria orbital","Orbit memory error","Erro de memoria orbital","Erreur memoire orbitale"));
+      status(loading&&!haveOrbit?tr("Descargando orbita...","Downloading orbit...","Baixando orbita...","Chargement de l'orbite..."):haveOrbit?((gpsFix||OBSERVER_SET)?tr("CelesTrak / Posicion calculada","CelesTrak / Position calculated","CelesTrak / Posicao calculada","CelesTrak / Position calculee"):tr("Radar: esperando ubicacion GPS","Radar: waiting for GPS fix","Radar: aguardando GPS","Radar : en attente du GPS")):requests?tr("Sin orbita reciente / Reintento","No recent orbit / retrying","Sem orbita recente / repetindo","Orbite indisponible / nouvel essai"):tr("Error de memoria orbital","Orbit memory error","Erro de memoria orbital","Erreur memoire orbitale"));
     }
     if(newPosition)plot();
   }

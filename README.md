@@ -1,3 +1,5 @@
+<p align="center"><img src="banner.svg" alt="SatFinder — Radar y Mapa Satelital" width="100%"></p>
+
 # 🛰️ SatFinder — ESP32 Satellite Tracker & Ham Radio Station Monitor
 
 [![Platform](https://img.shields.io/badge/Platform-ESP32%20%7C%20Marauder%20v6.1-00979D?style=for-the-badge&logo=espressif&logoColor=white)](https://www.espressif.com/)
@@ -142,18 +144,14 @@ Built for **PlatformIO** or **Arduino IDE** with the Arduino-ESP32 framework:
 ## 📂 Project Structure / Estructura del Proyecto
 
 ```text
-├── src/
-│   ├── main.cpp        # Core app: UI, SGP4 math, sky-track predictor, FreeRTOS worker & GPS parser
-│   ├── app_version.h   # Firmware version definition (SATFINDER_VERSION)
-│   ├── config.h        # Default observer coords, calibration & EXTRA_NORAD
-│   ├── worldmap.h      # Embedded JPEG world map data
-│   ├── buddy.h         # Clip Buddy animated status rail & reactions
-│   ├── console_ui.h    # Shared UI cards, headers & styled buttons
-│   ├── gps_views.h     # Dedicated GNSS/GPS views & satellite constellation screens
-│   ├── network.h       # Wi-Fi manager, NVS preferences & touch calibration
-│   ├── hf.h            # Solar, POTA, DX & HF propagation module
-│   └── quakes.h        # Earthquake polling & status bubble alerts
-└── platformio.ini      # Build & library configuration
+├── main.cpp        # App principal: UI, SGP4, radar, tarea FreeRTOS y parser GPS
+├── config.h        # Wi-Fi, coordenadas del observador y EXTRA_NORAD
+├── worldmap.h      # Mapamundi JPEG embebido
+├── buddy.h         # Asistente animado (Clip Buddy)
+├── network.h       # Gestor Wi-Fi, preferencias NVS y calibración táctil
+├── hf.h            # Módulo solar, POTA, DX y propagación HF
+├── weather.h       # Clima local
+└── banner.svg      # Banner del README
 ```
 
 ---
